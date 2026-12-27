@@ -966,6 +966,7 @@ test("links.yml availability-alert holds the outage-alert contract", () => {
 
 test("links.yml weekly-alert holds the outage-alert contract", () => {
   assert.deepEqual(alertJobProblems(linksYaml, { job: "weekly-alert", needs: ["build", "gem-drift", "links", "test", "viewport", "redirects"], cron: "17 9 * * 1" }), []);
+  assert.match(linksYaml, /The weekly scheduled link check failed: [^\n]* Follow runbooks\/weekly-link-check-failure\.md\."/, "`weekly-alert`: the issue body must point at runbooks/weekly-link-check-failure.md (#591)");
 });
 
 test("links.yml monthly-and-drift-alert holds the outage-alert contract", () => {

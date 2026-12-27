@@ -820,7 +820,7 @@ jobs:
             gh issue comment "$number" --body "Still failing: $RUN_URL"
           else
             gh issue create --title "$title" \
-              --body "The weekly scheduled link check failed: $RUN_URL. Open the run and read the failing job's log: the links job lists each broken link, test and redirects name the failing self-test or redirect page, build shows the Jekyll error, and gem-drift names the pinned and live github-pages versions when the CI build's gem pin has drifted from the Pages toolchain."
+              --body "The weekly scheduled link check failed: $RUN_URL. Open the run and read the failing job's log: the links job lists each broken link, test and redirects name the failing self-test or redirect page, build shows the Jekyll error, and gem-drift names the pinned and live github-pages versions when the CI build's gem pin has drifted from the Pages toolchain. Follow runbooks/weekly-link-check-failure.md."
           fi
 
   weekly-recovered:
