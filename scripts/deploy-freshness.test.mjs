@@ -225,7 +225,7 @@ case "$2" in
   repos/o/r/deployments/7/statuses\\?per_page=100)
     printf '[{"id":2,"state":"%s"}]\\n' "$FAKE_STATE" ;;
   repos/o/r/compare/*)
-    if [ -n "$FAKE_COMPARE_FAIL" ]; then echo "gh: Not Found" >&2; exit 1; fi
+    if [ -n "$FAKE_COMPARE_FAIL" ]; then echo "\${FAKE_COMPARE_ERROR:-gh: Not Found (HTTP 404)}" >&2; exit 1; fi
     printf '{"status":"%s"}\\n' "$FAKE_COMPARE" ;;
   *) echo "unexpected gh call: $*" >&2; exit 3 ;;
 esac
@@ -252,6 +252,14 @@ esac
     const divergedBy404 = run({ FAKE_SHA: OLD, FAKE_AGE_HOURS: 1, FAKE_COMPARE_FAIL: 1 });
     assert.equal(divergedBy404.status, 1, divergedBy404.stdout + divergedBy404.stderr);
     assert.match(divergedBy404.stdout, /::error::Pages is serving .* which is not in main's history/);
+
+    // Any other compare error says nothing about where the deployment came from (#596).
+    for (const error of ["gh: Bad Gateway (HTTP 502)", "gh: API rate limit exceeded (HTTP 403)", "error connecting to api.github.com"]) {
+      const unknown = run({ FAKE_SHA: OLD, FAKE_AGE_HOURS: 1, FAKE_COMPARE_FAIL: 1, FAKE_COMPARE_ERROR: error });
+      assert.equal(unknown.status, 1, unknown.stdout + unknown.stderr);
+      assert.ok(unknown.stdout.includes(`::error::could not compare the deployed commit ${OLD} with main HEAD ${HEAD} (${error})`), unknown.stdout);
+      assert.doesNotMatch(unknown.stdout, /not in main's history/);
+    }
 
     const none = run({ FAKE_SHA: "" });
     assert.equal(none.status, 1, none.stdout + none.stderr);
