@@ -26,6 +26,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isNotFoundError } from "./project-drift.mjs";
 
 const HOUR_MS = 3600 * 1000;
 
@@ -62,8 +63,10 @@ export function newestStatus(statuses) {
 // the compare API's `status` for `deployment.sha...headSha` ("identical",
 // "ahead" when the deployment is an ancestor of HEAD, "behind" when the
 // deployment is ahead of this run's HEAD — a push raced the probe — or
-// "diverged"), undefined when the SHAs are equal so no comparison was made.
-export function deploymentProblems({ deployment, statuses, headSha, compareStatus, now = new Date(), staleHours = STALENESS_HOURS }) {
+// "diverged"), undefined when the SHAs are equal so no comparison was made or
+// when the call failed for a reason that says nothing about the deployment;
+// `compareError` then carries the API's error.
+export function deploymentProblems({ deployment, statuses, headSha, compareStatus, compareError, now = new Date(), staleHours = STALENESS_HOURS }) {
   if (!headSha) return ["no main HEAD SHA to compare the deployment against (set HEAD_SHA)"];
   if (!deployment) return ["the github-pages environment has no deployment on record: the Pages pipeline has never deployed, so the live site cannot be current"];
   const state = newestStatus(statuses)?.state ?? null;
@@ -89,6 +92,10 @@ export function deploymentProblems({ deployment, statuses, headSha, compareStatu
   // triggering and the API read. The site is more current than the reference,
   // not stale.
   if (compareStatus === "behind") return problems;
+  if (compareError) {
+    problems.push(`could not compare the deployed commit ${deployment.sha} with main HEAD ${headSha} (${compareError}): whether the deployment is current is unknown, so re-run the job`);
+    return problems;
+  }
   if (compareStatus === undefined) {
     problems.push(`the deployed commit ${deployment.sha} differs from main HEAD ${headSha} but no comparison was given`);
     return problems;
@@ -165,19 +172,23 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const deployment = newestDeployment(gh(`repos/${repo}/deployments?environment=github-pages&per_page=10`));
     let statuses = [];
     let compareStatus;
+    let compareError;
     if (deployment) {
       statuses = gh(`repos/${repo}/deployments/${deployment.id}/statuses?per_page=100`);
       if (deployment.sha !== headSha) {
         try {
           compareStatus = gh(`repos/${repo}/compare/${deployment.sha}...${headSha}`).status;
-        } catch {
-          // The deployed commit cannot be compared against main at all: it is
-          // not verifiably from main's history.
-          compareStatus = "diverged";
+        } catch (e) {
+          // A 404 (unknown commit, or no common ancestor) means the deployed
+          // commit is not from main's history. A rate limit, a 5xx or a
+          // network error leaves that unknown (#596).
+          const error = String(e.stderr || e.message).trim().replace(/\s+/g, " ");
+          if (isNotFoundError(error)) compareStatus = "diverged";
+          else compareError = error;
         }
       }
     }
-    return { deployment, statuses, compareStatus, problems: deploymentProblems({ deployment, statuses, headSha, compareStatus }) };
+    return { deployment, statuses, compareStatus, problems: deploymentProblems({ deployment, statuses, headSha, compareStatus, compareError }) };
   };
   const report = (repo, { deployment, statuses, compareStatus }, headSha) => {
     const state = newestStatus(statuses)?.state ?? "no status";

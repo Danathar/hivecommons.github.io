@@ -686,7 +686,8 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   serving the last successful build. Fixtures cover each verdict — a failed or errored
   deployment (the post-merge blind spot of #428), a build stuck pending past the
   staleness window, a deployment stalled behind `main` beyond it, one diverged from
-  `main`'s history, one in flight, one catching up, and a quiet repository whose
+  `main`'s history, a compare API error that leaves the answer unknown (#596), one in
+  flight, one catching up, and a quiet repository whose
   deployment is old but current (never a false positive) — plus the wiring of the step
   into `links.yml` (the step, its `deployments: read` permission and its `HEAD_SHA`
   input), the `--siblings` pass that applies the same rule to the sibling Pages
