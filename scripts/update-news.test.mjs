@@ -258,6 +258,22 @@ test("defaultFetchJson authenticates with GH_TOKEN when present and fails loudly
   }
 });
 
+test("defaultFetchJson names the path and cause when a read cannot complete", async () => {
+  const originalFetch = globalThis.fetch;
+  const path = "/repos/x/y/releases?per_page=100";
+  try {
+    globalThis.fetch = async () => {
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }) });
+    };
+    await assert.rejects(defaultFetchJson(path), { message: `GET ${path} failed: ENOTFOUND` });
+
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => JSON.parse("<html>") });
+    await assert.rejects(defaultFetchJson(path), (error) => error.message.startsWith(`GET ${path} failed: Unexpected token`));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("releaseEntry rejects a release with no html_url", () => {
   assert.equal(releaseEntry({ tag_name: "v1.0.0", published_at: "2026-12-15T01:31:36Z" }), null);
 });

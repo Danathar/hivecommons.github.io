@@ -35,6 +35,7 @@ Read the failed step's log, then match it:
 |-------------------------|-------|--------|
 | Regenerate: `failed with HTTP 403` or `429` | GitHub API rate limit | Wait for the limit to reset, then dispatch again |
 | Regenerate: `failed with HTTP 5xx` | GitHub API error | Check <https://www.githubstatus.com/>, then dispatch again |
+| Regenerate: `GET <path> failed:` then a network code (such as `ENOTFOUND` or `ECONNRESET`) or a JSON parse error | The API could not be reached, or its response could not be read | Check <https://www.githubstatus.com/>, then dispatch again |
 | Regenerate: `expected exactly one` marker | A hand edit removed or doubled a `news-releases` marker in `news/index.html` | Restore the pair of markers in a pull request |
 | Open or update: `not permitted to create or approve pull requests` | The Actions setting that lets workflows create pull requests is off | An admin turns it on, or a person opens the pull request from `news/refresh` by hand |
 | Open or update: `Resource not accessible by integration` | The job's token lacks a permission | Compare the `permissions:` block in `news.yml` with the failing call |

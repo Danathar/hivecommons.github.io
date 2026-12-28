@@ -159,9 +159,13 @@ export function spliceRegion(html, region) {
 export async function defaultFetchJson(path, { token = process.env.GH_TOKEN, apiRoot = API_ROOT } = {}) {
   const headers = { Accept: "application/vnd.github+json" };
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(`${apiRoot}${path}`, { headers });
+  // Node rejects a transport failure as a bare "fetch failed"; the code is in `cause`.
+  const unread = (error) => {
+    throw new Error(`GET ${path} failed: ${error.cause?.code || error.message}`, { cause: error });
+  };
+  const response = await fetch(`${apiRoot}${path}`, { headers }).catch(unread);
   if (!response.ok) throw new Error(`GET ${path} failed with HTTP ${response.status}`);
-  return response.json();
+  return response.json().catch(unread);
 }
 
 // One refresh: collect, render, splice, write. The readers/writers and clock
