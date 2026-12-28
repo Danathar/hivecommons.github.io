@@ -24,11 +24,12 @@ fail() { echo "  FAIL: $1"; ((failures++)); }
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/curl" <<'SH'
 #!/usr/bin/env bash
-out=""; url=""
+out=""; url=""; max_time=0
 while (( $# )); do
   case "$1" in
     -o) out="$2"; shift 2 ;;
-    -A|-w|--max-time) shift 2 ;;
+    --max-time) max_time="$2"; shift 2 ;;
+    -A|-w) shift 2 ;;
     -*) shift ;;
     *) url="$1"; shift ;;
   esac
@@ -44,6 +45,11 @@ case "$url" in
   # checker must skip without probing: make any probe of them a hard failure.
   *fonts.googleapis.com*|*fonts.gstatic.com*) code=404; body="probed a preconnect origin" ;;
   *unreachable*) exit 7 ;;
+  # A live page that takes 18s to answer (#606): curl gives up with exit 28
+  # unless --max-time allows longer than that.
+  *slow-page*)
+    if (( max_time <= 18 )); then printf '000 %s' "$url"; exit 28; fi
+    code=200; body="<p>fine</p>" ;;
   *) code=200; body="<p>fine</p>" ;;
 esac
 [[ -n "$out" ]] && printf '%s' "$body" > "$out"
@@ -190,6 +196,13 @@ run_checker "$root"
 expect_rc 1 "a broken project-site page reached by site-absolute URL fails too"
 expect_out 'ERROR external broken: index\.html -> https://hivecommons\.dev/software-factory/broken/\?v=1 \(404' "site-absolute URL is probed as https://hivecommons.dev + normalized path"
 expect_no_out 'hivecommons\.dev(https|/https)' "probe URL is not origin + full URL"
+
+echo "case: a live page that is slow to answer is not reported broken (#606)"
+root="$(new_site slow-page)"
+echo '<a href="https://example.test/slow-page">x</a>' > "$root/index.html"
+run_checker "$root"
+expect_rc 0 "an 18s response passes"
+expect_out 'External failures: 0\.' "no external failure counted"
 
 echo "case: links to the retired www host fail (#566)"
 root="$(new_site retired-www)"
