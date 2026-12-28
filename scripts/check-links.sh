@@ -5,6 +5,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 1
 WORK_DIR="$ROOT/.linkcheck-work"
 USER_AGENT="hivecommons-link-checker/1.0 (+https://hivecommons.dev)"
+# Seconds allowed per external URL. A large uncached docs.hivecommons.dev page
+# has taken 18s to answer (#606), so keep this well above that.
+EXTERNAL_TIMEOUT=45
 EXTERNAL_WARN=0
 
 if [[ "${1:-}" == "--external-warn" ]]; then
@@ -307,7 +310,7 @@ while IFS=$'\t' read -r source url; do
       continue
     fi
     body="$WORK_DIR/bodies/$(printf '%s' "$url" | shasum | awk '{print $1}')"
-    result="$(curl -sL --max-time 15 -A "$USER_AGENT" -o "$body" -w '%{http_code} %{url_effective}' "$url" 2>/dev/null || printf '000 curl_failed')"
+    result="$(curl -sL --max-time "$EXTERNAL_TIMEOUT" -A "$USER_AGENT" -o "$body" -w '%{http_code} %{url_effective}' "$url" 2>/dev/null || printf '000 curl_failed')"
     code="${result%% *}"
     effective="${result#* }"
     soft=0
