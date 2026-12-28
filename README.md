@@ -363,7 +363,8 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   page, every `<img>` has `alt`, `<html>` declares `lang`, `role="tab"`/`"tabpanel"` carry
   their ARIA pair, and every `[data-*]` selector an inline script queries exists in the
   markup (so a dropped attribute cannot make a carousel silently no-op). Each rule has a
-  fixture self-test. Zero dependencies.
+  fixture self-test. It also fails when a `#projects` card has no matching option in the
+  story form's project list (`stories/index.html`). Zero dependencies.
 - `node --test scripts/page-structure.test.mjs` — static tree gate over every committed
   HTML page (redirect shortcuts and `404.html` included). Browsers never reject malformed
   HTML, they repair it silently, so the gate parses each page the way the HTML tokenizer
@@ -1270,7 +1271,8 @@ decision, not a bug: list it, or record it as deliberately unlisted; the
 job runs only on the weekly schedule and manual dispatch, never on a pull request or push:
 a contributor's PR must not run the check or file issues, and the check reads live org
 state, not the PR's tree. `scripts/project-drift.test.mjs` pins the listing rules, the
-shipping filter and the job's `links.yml` contract.
+shipping filter, the job's `links.yml` contract and the surfaces the runbook says to update
+when listing a project.
 
 ## Repository automation
 

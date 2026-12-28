@@ -391,3 +391,24 @@ test("runbooks/project-listing-drift.md names the job, script, allowlist and tra
   assert.match(runbook, /List it:/, "the runbook no longer walks through listing the repository on the site");
   assert.match(runbook, /deliberately unlisted/, "the runbook no longer walks through recording a repository as deliberately unlisted");
 });
+
+// Each surface is looked for inside step 1 alone, with line wraps collapsed: a
+// mention elsewhere in the runbook does not help someone following the step.
+test("runbooks/project-listing-drift.md step 1 names every surface a newly listed project touches", () => {
+  const runbook = readFileSync(join(ROOT, "runbooks", "project-listing-drift.md"), "utf8");
+  const step = /^1\. \*\*It is a project people should discover\.\*\*[\s\S]*?(?=^2\. )/m.exec(runbook);
+  assert.ok(step, "the runbook no longer has a step 1 for listing a project");
+  const text = step[0].replace(/\s+/g, " ");
+  for (const surface of [
+    "`#projects` carousel in `projects/index.html`",
+    "`## Projects` section of `llms.txt`",
+    "JSON-LD `SoftwareApplication` nodes",
+    "`PROJECT_NAMES` in `scripts/carousels.test.mjs`",
+    "`story-projects` datalist in `stories/index.html`",
+    '"The family also includes ..." sentence in `index.html`',
+  ]) {
+    assert.ok(text.includes(surface), `step 1 of the runbook no longer names ${surface}`);
+  }
+  const home = readFileSync(join(ROOT, "index.html"), "utf8");
+  assert.ok(home.includes("The family also includes "), "index.html no longer has the family sentence step 1 sends people to — update the runbook");
+});

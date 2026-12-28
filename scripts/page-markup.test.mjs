@@ -12,6 +12,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { htmlFiles, isRedirectPage, lineOf } from "./html-pages.mjs";
+import { cardNames, normalizeName } from "./project-drift.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -293,37 +294,19 @@ test("projects/index.html: Crux is the second project, with getting-started, sou
   assert.doesNotMatch(cards[1][1], /v\d+\.\d+\.\d+/, "a pinned version on the card is a copy that drifts");
 });
 
-test("stories/index.html: Crux contributors can select their project", () => {
+// Replaces one hand-written test per project (#612): hotshot and quorum had a
+// card but no option, and nothing failed. The form's casing may differ from the
+// card's ("Dibs" / "dibs"), so names are compared normalized.
+test("stories/index.html: every #projects card can be selected in the story form", () => {
   const html = readFileSync(join(ROOT, "stories", "index.html"), "utf8");
   const choices = /<datalist id="story-projects">([\s\S]*?)<\/datalist>/.exec(html);
   assert.ok(choices, "story project choices must exist");
-  assert.match(choices[1], /<option value="Crux">/);
-});
-
-test("stories/index.html: Quorum Companion contributors can select their project", () => {
-  const html = readFileSync(join(ROOT, "stories", "index.html"), "utf8");
-  const choices = /<datalist id="story-projects">([\s\S]*?)<\/datalist>/.exec(html);
-  assert.ok(choices, "story project choices must exist");
-  assert.match(choices[1], /<option value="Quorum Companion">/);
-});
-
-test("stories/index.html: buzzsaw contributors can select their project", () => {
-  const html = readFileSync(join(ROOT, "stories", "index.html"), "utf8");
-  const choices = /<datalist id="story-projects">([\s\S]*?)<\/datalist>/.exec(html);
-  assert.ok(choices, "story project choices must exist");
-  assert.match(choices[1], /<option value="buzzsaw">/);
-});
-
-test("stories/index.html: forager contributors can select their project", () => {
-  const html = readFileSync(join(ROOT, "stories", "index.html"), "utf8");
-  const choices = /<datalist id="story-projects">([\s\S]*?)<\/datalist>/.exec(html);
-  assert.ok(choices, "story project choices must exist");
-  assert.match(choices[1], /<option value="forager">/);
-});
-
-test("stories/index.html: colony contributors can select their project", () => {
-  const html = readFileSync(join(ROOT, "stories", "index.html"), "utf8");
-  const choices = /<datalist id="story-projects">([\s\S]*?)<\/datalist>/.exec(html);
-  assert.ok(choices, "story project choices must exist");
-  assert.match(choices[1], /<option value="colony">/);
+  const options = new Set([...choices[1].matchAll(/<option value="([^"]*)">/g)].map(m => normalizeName(m[1])));
+  const cards = cardNames(readFileSync(join(ROOT, "projects", "index.html"), "utf8"));
+  assert.ok(cards.length > 0, "no #projects cards parsed from projects/index.html");
+  assert.deepEqual(
+    cards.filter(name => !options.has(normalizeName(name))),
+    [],
+    "project cards missing from the story-projects datalist in stories/index.html",
+  );
 });
