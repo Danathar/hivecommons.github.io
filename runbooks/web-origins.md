@@ -16,10 +16,10 @@ door without monitoring.
 | Origin | Probe URL | Served from | Named by | Expected marker | Tier |
 |--------|-----------|-------------|----------|-----------------|------|
 | `https://hivecommons.dev` | `https://hivecommons.dev/` | this repository (GitHub Pages) | every page | - | apex |
-| `https://hive.hivecommons.dev` | `https://hive.hivecommons.dev/get-started` | the hosted Hive service (`hivecommons/hive`) | the homepage's "Request a Hive →" CTA, the Hive JSON-LD `url`, `llms.txt` | - | front-door |
-| `https://docs.hivecommons.dev` | `https://docs.hivecommons.dev/` | `hivecommons/docs` | the nav's Docs link, the `/docs` and `/doc` shortcuts, the "Self-host instead" CTA, `llms.txt` | - | front-door |
-| `https://spektacular.dev` | `https://spektacular.dev/` | `hivecommons/spektacular-website` | the Spektacular hero slide's "Get started" button, its JSON-LD `url`, `llms.txt` | - | front-door |
-| `https://dibs.hivecommons.dev` | `https://dibs.hivecommons.dev/` | `hivecommons/dibs` | the dibs entry in `llms.txt` | - | front-door |
+| `https://hive.hivecommons.dev` | `https://hive.hivecommons.dev/get-started` | the hosted Hive service (`hivecommons/hive`) | the homepage's "Request a Hive →" CTA, the Hive JSON-LD `url`, `llms.txt` | `<title>Get started — put your project on autopilot</title>` | front-door |
+| `https://docs.hivecommons.dev` | `https://docs.hivecommons.dev/` | `hivecommons/docs` | the nav's Docs link, the `/docs` and `/doc` shortcuts, the "Self-host instead" CTA, `llms.txt` | `<h1>What is Hive Commons?</h1>` | front-door |
+| `https://spektacular.dev` | `https://spektacular.dev/` | `hivecommons/spektacular-website` | the Spektacular hero slide's "Get started" button, its JSON-LD `url`, `llms.txt` | `<title>Spektacular - Spec-driven development with AI</title>` | front-door |
+| `https://dibs.hivecommons.dev` | `https://dibs.hivecommons.dev/` | `hivecommons/dibs` | the dibs entry in `llms.txt` | `<title>DIBS — the open-source idea exchange</title>` | front-door |
 
 The two paths on the apex that sibling repositories serve, /software-factory/ and
 /benchmarks/, are paths and not origins. The `PROJECT_SITES` list in
@@ -34,18 +34,19 @@ deploy-freshness check already watch them (see
   and the deploy-freshness checks.
 - **front-door**: the minimum for any origin that a front-door CTA or `llms.txt` names.
   On the same scheduled runs, the `availability` job runs `node scripts/web-origins.mjs`,
-  which checks two things for each front-door row:
+  which checks three things for each front-door row:
   1. The probe URL must answer HTTP 200 within 10 seconds over valid TLS.
   2. The origin's certificate must have at least 14 days of validity left. This is the
      same threshold `scripts/cert-expiry.mjs` applies to the apex.
+  3. The served body must contain the **Expected marker** (#623, #647). A parked
+     domain or placeholder page that answers 200 without the marker fails.
 
-  A row with an **Expected marker** (#623) gets a third check: the served body must
-  contain that string, so a parked domain, placeholder page or stale deploy that answers
-  200 fails. Write the marker in backticks as the page's `<title>` text or a short
-  sentinel string, taken from the owning repository's published page (the way the apex
-  derives its expected title from `index.html`). A `-` means no marker is pinned yet and
-  the row keeps the checks above only. Fill a marker in only after reading it from the
-  owning repository's page; a guessed marker turns every run red.
+  Copy a literal `<title>` or short sentinel from the owning repository's published
+  page into backticks. Check it against the raw HTML at the probe URL after redirects.
+  The docs root redirects to the community introduction, so its marker is the page's
+  heading. The title contains a pipe, which the map parser treats as a column separator.
+  If a redesign changes the marker, verify the new page against its source before
+  updating the pin. A dash skips the body check and is reserved for the apex row.
 
   A failure goes into the `availability: live-site probe failing` tracking issue, like
   any other probe failure. The [availability runbook](availability-failure.md) has the

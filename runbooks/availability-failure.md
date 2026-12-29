@@ -82,12 +82,11 @@ and `llms.txt` send visitors to that this repository does not serve, each mapped
 with a tier in [the web-origin map](web-origins.md): the hosted-Hive app behind
 the primary "Request a Hive →" CTA, the docs site, spektacular.dev and dibs — and
 fails unless each front-door row's probe URL answers HTTP 200 within 10 seconds
-over valid TLS and its certificate keeps 14 days of validity, so an outage or a
-lapsed certificate on the main conversion path shows red in one 6-hour probe
-instead of a week (#508). Use this runbook
-when that
-job is red and no recent
-deploy explains it; for a bad commit, use the [rollback runbook](release-rollback.md).
+over valid TLS, the body contains the expected marker and the certificate has at
+least 14 days left. The 6-hourly probe catches outages, wrong pages and expiring
+certificates on the main conversion path (#508, #623, #647). Use this runbook
+when the job is red and no recent deploy explains it. For a bad commit, use the
+[rollback runbook](release-rollback.md).
 
 The job also probes the live agenda doc — the Google Doc behind `/agenda/`'s primary
 call to action, which the destination probe above cannot reach because `/agenda/` is a
@@ -169,7 +168,7 @@ incident, not two.
 | The live agenda doc fails: the Google Doc behind `/agenda/`'s primary call to action answers a status other than 200, or 200 without the document's title marker, while every probed page on this site stays 200 | The doc was deleted, its sharing was changed, it was renamed, or the call to action was retargeted to a new document id without updating the pins — not this repo's Pages deploy (#642) | Not a Pages problem: the `/agenda/` page serves fine and a redeploy fixes nothing. Open the doc from the page's button: if the doc moved to a new document id, update the link on `agenda/index.html`, the `LIVEDOC_URL` pin in the availability job and the `LIVE_DOC_URL` pin in `scripts/agenda-archive.test.mjs` together; if it was renamed, update `LIVEDOC_TITLE_MARKER` in the availability job; if its sharing was changed, restore link access in the doc's Share settings |
 | The insecure origin `http://hivecommons.dev/` fails: it answers 200 over plain HTTP instead of a 301/308, or redirects to another http URL | The repository's Pages "Enforce HTTPS" setting is off (#502) — a repo-admin toggle GitHub can also leave unset when the custom-domain certificate has problems (#496/#497) | A repository admin turns it on in Settings → Pages (Enforce HTTPS); if GitHub refuses because the certificate is not provisioned, re-save the custom domain to re-trigger provisioning (see the custom-domain row above) and re-enable enforcement after it |
 | The unknown-path 404 mapping fails: the nonexistent path the probe requests (`404-probe-nonexistent`) answers a status other than 404, or 404 without the custom error page's body, while every valid path stays green | The Pages build or serving layer stopped routing unknown paths to the custom 404 page — a `_config.yml`/permalink change, a build where `404.html` landed at the wrong depth, or a Pages platform behavior change (#616) | curl the probe's nonexistent path on the live origin for its status and body, and compare the body with the committed `404.html`; check `_config.yml` and the newest `github-pages` deployment (the deploy-check row above) for a change that moved or dropped the error page, and re-deploy or use the [rollback runbook](release-rollback.md); if unknown paths answer 200, treat typo'd and stale URLs as indexable duplicates and fix forward |
-| A front-door origin fails: `scripts/web-origins.mjs` reports a probe URL on an origin outside the apex (the hosted-Hive app, the docs site, spektacular.dev, dibs) answering non-200, slower than 10 seconds, or with a certificate expiring in under 14 days, while every apex probe stays green | That origin is served by another repository or service, not this one (#508) | Look up the origin's row in [the web-origin map](web-origins.md) for the repository or service that serves it and triage there (its hosting, DNS and certificate); nothing in this repository can fix it. If the origin was moved or retired, update its row, the homepage JSON-LD and `llms.txt` in the same change |
+| A front-door origin fails: `scripts/web-origins.mjs` reports a non-200 response, a slow probe, a missing body marker or a TLS failure | A sibling service may be down, serving the wrong page or using a changed title after a redesign | Find the owner and probe URL in [the web-origin map](web-origins.md). For a missing marker, compare the raw response from `curl -fsSL "$probe_url"` with the owning repository's published page. Update the marker only after confirming an intentional change. Report unexpected content, hosting, DNS or certificate failures to the owner. If the origin moved or retired, update its row, the homepage JSON-LD and `llms.txt` together |
 | The probe URL list no longer matches the site | A probed page was intentionally removed | Update the list in the `availability` job and keep `scripts/availability-probes.test.mjs` passing; never drop a probe just to turn the job green |
 
 ## The `schedule-freshness` job is red
