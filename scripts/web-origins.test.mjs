@@ -5,12 +5,13 @@
 // docs site, spektacular.dev, dibs) that grew one case at a time, with no map
 // and no monitoring rule. Before this gate, the origin behind "Request a
 // Hive →" had no availability or TLS check in this repository. This gate
-// holds four rules:
+// holds these rules:
 // - every https origin on a registered domain that a committed page or
 //   llms.txt links to has a row in the map, so a new origin cannot reach the
 //   front door unmapped;
 // - every row is well formed: a bare origin, a probe URL on that origin and a
 //   known tier;
+// - every front-door row pins a body marker (#647);
 // - the availability job runs scripts/web-origins.mjs, the step that probes
 //   the front-door rows;
 // - the availability runbook has a triage row for a failing front-door origin.
@@ -56,11 +57,14 @@ const MAP_OK = [
 
 // --- the committed tree --------------------------------------------------------
 
-test("the committed origin map is well formed and probes the primary CTA's origin", () => {
+test("the committed origin map probes the primary CTA and pins every front-door body marker", () => {
   const rows = parseMap(readFileSync(MAP_PATH, "utf8"));
   assert.deepEqual(mapProblems(rows), []);
   const hive = rows.find((r) => r.origin === "https://hive.hivecommons.dev");
   assert.equal(hive?.tier, "front-door", "the hosted-Hive origin behind \"Request a Hive →\" must be front-door tier");
+  for (const row of rows.filter((r) => r.tier === "front-door")) {
+    assert.ok(row.marker?.trim(), `${row.probe} needs an expected body marker in runbooks/web-origins.md (#647)`);
+  }
 });
 
 test("every registered-domain origin a committed page or llms.txt links to is in the map", () => {

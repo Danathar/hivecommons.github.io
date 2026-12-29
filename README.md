@@ -797,8 +797,9 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   [Availability monitoring](#availability-monitoring)). Every `https://` origin on a
   registered domain that a committed page or `llms.txt` links to must have a row in the
   map, with a bare origin, a probe URL on that origin and a known tier (`apex` or
-  `front-door`). This keeps a new origin from reaching the front door unmapped and
-  unmonitored, as the hosted-Hive CTA's origin was (#508). The gate also checks that the
+  `front-door`). Each front-door row must pin a body marker (#647). This keeps a new
+  origin from reaching the front door unmapped and unmonitored, as the hosted-Hive
+  CTA's origin was (#508). The gate also checks that the
   `availability` job runs the tool and that the availability runbook has a triage row
   for a failing front-door origin. Fixtures cover parsing the map, each malformed row,
   unmapped links and each probe verdict. Zero dependencies.
@@ -1255,8 +1256,9 @@ and nothing read their TLS certificates. The
 sets the default rule for a new project's website: an apex path served by the project's
 own Pages repository, as /benchmarks/ is. On every scheduled run, the same job runs
 `node scripts/web-origins.mjs`, which requires each `front-door` origin's probe URL to
-answer HTTP 200 within 10 seconds over valid TLS and its certificate to have at least 14
-days of validity left. A failure flows into the same `availability-alert` tracking issue.
+answer HTTP 200 within 10 seconds over valid TLS, its body to contain the marker pinned
+in the map and its certificate to have at least 14 days of validity left. A failure
+flows into the same `availability-alert` tracking issue.
 
 When a scheduled probe fails, the workflow's `availability-alert` job opens one
 issue titled `availability: live-site probe failing`, or comments on it with the run
