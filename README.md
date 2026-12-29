@@ -10,16 +10,18 @@ status, ACMM, the hosted offering and the canonical surfaces), and `sitemap.xml`
 canonical top-level pages (not every shortcut redirect) for `robots.txt`'s `Sitemap:`
 entry — when adding a new top-level page, add it to `sitemap.xml` too.
 
-The Agent CLIs section of `integrations/index.html` has one inclusion rule: it mirrors the
-agent CLI backends the [docs integrations
-page](https://docs.hivecommons.dev/docs/hive/integrations) lists, status word included —
-a backend the docs mark experimental or partial still gets a chip, with that maturity in
-its note (Forgejo "partial, in progress", OpenHands "experimental, headless-only"), because
-the chips and `llms.txt` are the surfaces LLM crawlers read and what they omit is read as
-what Hive lacks. `scripts/llms-txt.test.mjs` pins the docs page's agent CLI list as a
-snapshot (`DOCS_AGENT_CLIS`), so a chip drifting from the recorded docs list fails CI;
-when hive ships, renames or drops a backend, update the snapshot and the band (chip,
-`index.html` JSON-LD keywords, `llms.txt` sentence) in the same change.
+Every band of `integrations/index.html` has one inclusion rule: it mirrors what the [docs
+integrations page](https://docs.hivecommons.dev/docs/hive/integrations) lists as
+integrated, status word included — an integration the docs mark experimental or partial
+still gets a chip, with that maturity in its note (Forgejo "partial, in progress",
+OpenHands "experimental, headless-only"), because the chips and `llms.txt` are the surfaces
+LLM crawlers read and what they omit is read as what Hive lacks. Projects the docs list
+only as related work are not integrations, and the one chip the docs page does not list
+(Apple MLX) cites its own docs page. `scripts/llms-txt.test.mjs` pins the docs page's
+lists as snapshots (`DOCS_AGENT_CLIS` and `DOCS_BANDS`), so a chip drifting from the
+recorded docs list fails CI; when hive ships, renames or drops an integration, update the
+snapshot and the band (chip, `index.html` JSON-LD keywords, `llms.txt` sentence) in the
+same change.
 
 The community meeting record lives at `/agenda` — `agenda/index.html` plus one dated
 notes page per held meeting (`agenda/<date>/index.html`) and one dated skip entry per
@@ -651,13 +653,15 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   fixture self-test. Offline; needs only bash.
 - `node --test scripts/llms-txt.test.mjs` — static gate keeping `llms.txt` in step with
   the content pages (`index.html`, `projects/index.html`, `integrations/index.html`): the
-  agent CLIs it names must equal the Agent CLIs chips and the inference
-  engines/gateways it names must equal the engine and gateway chips (both on
+  work sources, sign-in providers, source control, external execution and agent CLIs it
+  names must equal those chips and the inference
+  engines/gateways it names must equal the engine and gateway chips (all on
   `integrations/index.html`; classifier chips
   excluded), and its infrastructure thanks must equal the infra-thanks logo labels — in
   both directions, so adding, renaming or dropping a chip without updating `llms.txt`
   fails CI. The Agent CLIs chips must also match the `DOCS_AGENT_CLIS` snapshot of the
-  docs integrations page, backend ids included (#498). Also requires the "See all
+  docs integrations page, backend ids included (#498), and the other five bands must match
+  the `DOCS_BANDS` snapshot of the same page (#634). Also requires the "See all
   integrations" docs URL to appear in `llms.txt`,
   and enforces the completeness contract (#507): the summary must carry the CNCF
   Sandbox status, ACMM (the AI-native Capability Maturity Model), the hosted offering,
