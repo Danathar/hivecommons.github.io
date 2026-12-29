@@ -1276,21 +1276,23 @@ first push after a quiet period is when this goes red; the
 [availability runbook](runbooks/availability-failure.md#the-schedule-freshness-job-is-red)
 has the recovery steps.
 
-Traffic analytics and shortcut usage tracking are not configured, so the site
-runs at zero visitor tracking: pages are served with no cookies and no
-measurement script, GitHub Pages gives the repository no access to request
-logs, and the homepage's video embeds already use youtube-nocookie for the
-same reason. Whether to keep it that way or adopt measurement is a deliberate
-choice that remains open in
+Zero visitor tracking is the standing state of hivecommons.dev, by decision:
 [issue #480](https://github.com/hivecommons/hivecommons.github.io/issues/480),
-which carries the deferred analytics half of
-[issue #73](https://github.com/hivecommons/hivecommons.github.io/issues/73);
-until it is made, the outreach surfaces — the homepage benchmarks and talk
-publicity, the Share-your-story flow and the shortcut redirects — land
-unmeasured, and the availability monitoring above stays the repository's only
-signal about the live site.
+which carried the deferred analytics half of
+[issue #73](https://github.com/hivecommons/hivecommons.github.io/issues/73),
+was closed by declining site analytics (its Option B). Traffic analytics and
+shortcut usage tracking are not configured: pages are served with no cookies
+and no measurement script, GitHub Pages gives the repository no access to
+request logs, and the homepage's video embeds already use youtube-nocookie for
+the same reason. The alternatives needed operator-only setup — an analytics
+property and token with privacy and consent settled, or infrastructure GitHub
+Pages does not expose. The accepted cost is that the outreach surfaces — the
+homepage benchmarks and talk publicity, the Share-your-story flow and the
+shortcut redirects — land unmeasured, and the availability monitoring above
+stays the repository's only signal about the live site.
 
-An operator who wants an aggregate, no-cookie signal can make the change:
+The decision is reversible. An operator who wants an aggregate, no-cookie
+signal can make the change:
 pick a backend and property (e.g. Cloudflare Web Analytics, already among the
 infrastructure thanked in [llms.txt](llms.txt)), settle the privacy and consent
 requirements, wire the snippet into the shared `<head>` of `index.html` and
