@@ -691,7 +691,11 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   to a committed page or lies under a `PROJECT_SITES` prefix of `check-links.sh` (served by a
   sibling Pages repo, so probing it is the only way to see it); every canonical page in
   `sitemap.xml`, `/404.html`, the Atom feed `/news/feed.xml` and every `PROJECT_SITES` prefix is probed; at
-  least one redirect shortcut is probed; no duplicates; the probe does not discard the
+  least one redirect shortcut is probed; every shortcut redirect page's own URL is probed,
+  derived from the committed meta-refresh pages into the loop's `$redirect_urls` (which the
+  gate resolves against the tree) rather than hand-listed, and every `MAP` path in
+  `make-redirects.sh` must appear in the resolved probe list, so a shortcut cannot ship
+  unprobed or leave a stale probe behind (#648); no duplicates; the probe does not discard the
   response body but fails a 200 with wrong content — the soft-404 pattern, read from
   `check-links.sh` so it has one definition, on every probed page but the 404 page (the one
   page meant to carry not-found wording), the committed `index.html` `<title>` on the
@@ -739,8 +743,8 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   deployed, not that unknown paths map to it (#616); and the intro of
   `runbooks/availability-failure.md` names exactly the probed paths (the homepage in prose,
   every other probe verbatim) and its triage table covers the wrong-content,
-  rendering-asset, unavailable-talk, shortcut-destination, live-agenda-doc,
-  insecure-origin and
+  rendering-asset, unavailable-talk, shortcut-destination, stranded-shortcut-redirect,
+  live-agenda-doc, insecure-origin and
   unknown-path-404 symptoms, so
   the on-call reader is not sent to pages the job never
   requests. Fixing a failure means editing the workflow's probe list or the runbook intro.
@@ -1125,7 +1129,11 @@ The **Link check** workflow runs every Monday at 09:17 UTC, every 6 hours for
 the availability probe alone, and can also be run manually from the Actions tab.
 On those runs, its separate `availability` job
 requests the live homepage, `/stories/`, the `/projects/` and `/integrations/` catalog
-pages, `/accessibility/`, `/news/` and its Atom feed `/news/feed.xml`, `/talks/`, `/agenda/`, a sample of the shortcut redirects, `/404.html` and the
+pages, `/accessibility/`, `/news/` and its Atom feed `/news/feed.xml`, `/talks/`, `/agenda/`, every shortcut redirect page the committed tree defines (derived from the
+checkout, so a shortcut added to or removed from the `MAP` in `make-redirects.sh`
+cannot leave the probe list stale — issue #648; the destination probe of #487 follows
+each page's refresh target and never requests the page's own URL, which is how nine of
+the thirteen shortcuts went unprobed), `/404.html` and the
 /software-factory/ and /benchmarks/ project sites (served from the sibling
 `hivecommons/software-factory` and `hivecommons/benchmarks` repos, so they have no files here) over HTTPS and fails unless every one returns HTTP 200 with the site's
 bytes: the homepage must carry the `<title>` of the committed `index.html`, the feed must
@@ -1409,6 +1417,8 @@ when listing a project.
 **FOSSA license scan** (`.github/workflows/fossa.yml`) — Uploads the repository to the CNCF FOSSA instance on every push to `main` and every pull request targeting `main`, and on manual dispatch from the Actions tab. Pull requests also run a license policy test. The scan is skipped when the `FOSSA_API_KEY` secret is not configured — on pull requests, where forks cannot read the secret. A push to `main` without the key fails the scan instead of skipping it, so a revoked key cannot silently disable license scanning ([#501](https://github.com/hivecommons/hivecommons.github.io/issues/501)).
 
 **Close linked issues** (`.github/workflows/close-linked-issues.yml`) — Automatically closes issues linked to a closed pull request when a PR transitions to `closed`. When the automation itself fails, which otherwise shows only as a red run on the already-merged PR that triggered it, the workflow opens (or comments on) one tracking issue, `close-linked-issues: automation failing`, and closes that issue again on the first green run on a merged PR, mirroring the Link check workflow's alert and recovery behaviour; see the [close-linked-issues runbook](runbooks/close-linked-issues-failure.md).
+
+**CI rerun request** (`.github/workflows/ci-rerun-request.yml`): re-runs the failed jobs of an open pull request's red CI run when the hive asks for it with a `hive.ci-rerun.v1` repository dispatch event, so a flaky check does not wait for a person. The checks are in the shared workflow in hivecommons/infra, pinned here by commit. Set the repository variable `HIVE_CI_RERUN_REQUEST` to `off` to stop it.
 
 **News refresh** (`.github/workflows/news.yml`) — Regenerates the `/news/` releases list from the org's public GitHub releases weekly (cron `31 7 * * 1`) and on manual dispatch from the Actions tab, and opens or updates a pull request on the `news/refresh` branch with the regenerated `news/index.html` and the Atom feed the same run writes, `news/feed.xml` (it never commits straight to `main`; merging that pull request is how the list and its feed stay current, and `scripts/news-releases.test.mjs` fails once the committed list passes its staleness bound). It runs only on the schedule and on manual dispatch, never on a pull request or push. The refresh pull request is opened with the workflow's own token, and GitHub starts no checks for a pull request opened or updated that way, so the required checks stay pending until a maintainer closes and reopens it: do that before merging. A failed scheduled run opens, or comments on, the tracking issue `news refresh: weekly scheduled run failing`, which the next green scheduled run closes. When a run fails or the list goes stale, follow the [News refresh runbook](runbooks/news-refresh-failure.md).
 
