@@ -60,6 +60,10 @@ that content instead of extending the scroll:
   links its canonical page (issue #498's shape).
 - `/stories/` — contributor stories; /benchmarks/ and /software-factory/ are served
   by their own sibling repositories.
+- `/talks/` — the talks archive: every public talk, newest first, linking the recording
+  its publisher hosts (no embeds there). The homepage's "Hive in practice" band features
+  the two most recent talks and links the archive. To add a talk, add it to `/talks/`
+  first; featuring it on the homepage displaces the older of the two (#622).
 
 **Graduation rule.** A homepage section moves to its own page when either (a) it
 enumerates a list whose canonical source lives elsewhere — a catalog — or (b) it
@@ -345,8 +349,9 @@ same `weekly-alert` tracking issue as any other weekly failure (#520).
   exist in the markup, so the gate's copies cannot drift. Zero dependencies.
 - `node --test scripts/featured-video.test.mjs` — checks the Bluefin talk's placement,
   speaker attribution, privacy-enhanced lazy-loaded sandboxed player, 6:09 start without autoplay,
-  direct links to the highlighted and full talk, the adopter link, and the "How Hive works"
-  video link under What Hive does. Zero dependencies.
+  direct links to the highlighted and full talk, the adopter link, the "How Hive works"
+  video link under What Hive does, and that the band links `/talks/`, which lists every
+  featured talk (#622). Zero dependencies.
 - `node --test scripts/page-frames.test.mjs` — static gate over every `<iframe>` on every
   committed HTML page: each frame carries a `sandbox` attribute (bare, quoted or
   unquoted) that grants no
@@ -1088,7 +1093,7 @@ The **Link check** workflow runs every Monday at 09:17 UTC, every 6 hours for
 the availability probe alone, and can also be run manually from the Actions tab.
 On those runs, its separate `availability` job
 requests the live homepage, `/stories/`, the `/projects/` and `/integrations/` catalog
-pages, `/accessibility/`, `/news/`, `/agenda/`, a sample of the shortcut redirects, `/404.html` and the
+pages, `/accessibility/`, `/news/`, `/talks/`, `/agenda/`, a sample of the shortcut redirects, `/404.html` and the
 /software-factory/ and /benchmarks/ project sites (served from the sibling
 `hivecommons/software-factory` and `hivecommons/benchmarks` repos, so they have no files here) over HTTPS and fails unless every one returns HTTP 200 with the site's
 bytes: the homepage must carry the `<title>` of the committed `index.html`, and every

@@ -87,6 +87,16 @@ test("direct YouTube links offer the highlighted discussion and full talk", () =
   assert.equal(fullUrl.searchParams.get("t"), null);
 });
 
+// #622: a talk displaced from the homepage must still be on the record.
+test("the homepage links the talks archive, which lists every featured talk", () => {
+  assert.match(section, /<a\b[^>]*\bhref="\/talks\/"/);
+  const archive = readFileSync(new URL("../talks/index.html", import.meta.url), "utf8");
+  const featured = [...section.matchAll(/youtube-nocookie\.com\/embed\/([\w-]{11})/g)].map((m) => m[1]);
+  for (const id of featured) {
+    assert.ok(archive.includes(`href="https://www.youtube.com/watch?v=${id}"`), `/talks/ does not list featured talk ${id}`);
+  }
+});
+
 test("the Bluefin adopter links to the talk and its original GitHub link remains available", () => {
   assert.match(html, /<a href="#hive-in-practice"><img src="\/assets\/adopters\/projectbluefin\.png"/);
   assert.match(section, /<a href="https:\/\/github\.com\/projectbluefin">Project Bluefin<\/a>/);

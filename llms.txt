@@ -46,6 +46,7 @@ See all integrations: https://docs.hivecommons.dev/docs/hive/integrations
 - Documentation: https://docs.hivecommons.dev
 - Live benchmarks: https://hivecommons.dev/benchmarks/
 - Contributor stories: https://hivecommons.dev/stories/
+- Talks archive, every public talk with a link to its recording: https://hivecommons.dev/talks/
 - Software factory walkthrough, from a filed issue to a merged and verified change: https://hivecommons.dev/software-factory/
 
 ## Adopters
