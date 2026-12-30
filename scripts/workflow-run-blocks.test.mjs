@@ -1083,7 +1083,7 @@ test("ci-rerun-request.yml alert pair carries the turned-off guard", () => {
   }
 });
 
-test("a scheduled, push or repository-dispatch alert job also fires when a watched job hits its timeout", () => {
+test("a scheduled, push, pull_request or repository-dispatch alert job also fires when a watched job hits its timeout", () => {
   const read = (name) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
   for (const [file, job] of [
     ["links.yml", "availability-alert"],
@@ -1093,6 +1093,7 @@ test("a scheduled, push or repository-dispatch alert job also fires when a watch
     ["fossa.yml", "fossa-alert"],
     ["news.yml", "refresh-alert"],
     ["scorecard.yml", "analysis-alert"],
+    ["close-linked-issues.yml", "close-linked-issues-alert"],
     ["ci-rerun-request.yml", "rerun-alert"],
   ]) {
     const body = workflowJobs(read(file)).find((j) => j.name === job)?.body ?? "";
