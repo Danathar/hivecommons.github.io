@@ -338,6 +338,7 @@ esac
     assert.ok(!body.includes("hivecommons-hive"), "bots are not candidates");
     assert.ok(!body.includes("ghostmerge") && !body.includes("oldmerge") && !body.includes("closedonly"), "old merges and closes are not candidates");
     assert.match(body, /KubeStellar Console, Project Bluefin/);
+    assert.ok(!body.includes("tunaos.org"), "an adopter whose deployment ended is not invited as a production adopter");
 
     const refreshed = run({ FAKE_BOARD: 1 });
     assert.equal(refreshed.status, 0, refreshed.stdout + refreshed.stderr);
