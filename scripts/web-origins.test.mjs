@@ -30,10 +30,15 @@
 // Usage: node --test scripts/web-origins.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { ROOT, htmlFiles } from "./html-pages.mjs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
+import { createServer as createNetServer } from "node:net";
+import { createServer as createTlsServer } from "node:tls";
+import { ROOT, htmlFiles } from "./html-pages.mjs";
 import { MAP_PATH, SLOW_SECONDS, isRegisteredHost, linkedOrigins, mapProblems, originCertProblems, originLabel, parseDeepProbes, parseMap, parseServedBy, probe, probeProblems, wiringProblems } from "./web-origins.mjs";
 
 const WORKFLOW = join(ROOT, ".github", "workflows", "links.yml");
@@ -388,5 +393,144 @@ test("fixture: probe keeps the served body so a marker can be checked", async ()
     assert.equal(result.body, "<title>Docs</title>");
   } finally {
     await new Promise((r) => server.close(r));
+  }
+});
+
+// Throwaway self-signed pair (CN=docs.hivecommons.dev, SAN=DNS:docs.hivecommons.dev)
+// valid until 2046; only the local TLS server in this file ever presents it.
+const FIXTURE_DOCS_CERT = `-----BEGIN CERTIFICATE-----
+MIIDQDCCAiigAwIBAgIUJJpRP+vuHdUyP4Q3BME8FXV8+gIwDQYJKoZIhvcNAQEL
+BQAwHzEdMBsGA1UEAwwUZG9jcy5oaXZlY29tbW9ucy5kZXYwHhcNMjYxMjMxMTYy
+MDA4WhcNNDYxMjI2MTYyMDA4WjAfMR0wGwYDVQQDDBRkb2NzLmhpdmVjb21tb25z
+LmRldjCCASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBALxIDr5ZuWBA26Oz
+ytaO8vNE/u4rclzgaJL6pB0gSq2kIrOsOqhzQZ6w16TlyuM7LiCk5zEG99db7djD
+6EfWtxmKUR889P2XkexlzbCWn4nIkgm2HfqBhfRmhvHnBHVAYXhzB+KaKRxedD4M
+/Csntk1AXn40jLv7r1P2/cI8kSfKBms5WwVWxKBsYOEMBOZRbX80tUoGTjgWU5er
+vWQPLYMDkeWgGtUoo2GZcLWq5CvMb8sxcq8VgSCpWQP3kWXwmz9DWdJZDUBWvPku
+MLsOgBSJCvtKT1N0NZOD7trpv/jBrUEMzh2if1Iag7easuCtxmncSdVhfsDJaiwD
+jNcfwisCAwEAAaN0MHIwHQYDVR0OBBYEFHimCOeh0BJmSgfqr4cIzfCGWvoUMB8G
+A1UdIwQYMBaAFHimCOeh0BJmSgfqr4cIzfCGWvoUMA8GA1UdEwEB/wQFMAMBAf8w
+HwYDVR0RBBgwFoIUZG9jcy5oaXZlY29tbW9ucy5kZXYwDQYJKoZIhvcNAQELBQAD
+ggEBAAeDVeeNRV3man573ERcdpjfEKxeibh40sGFJcMklkX/XMgOsWglxFj3ThkL
+3Ih3Dahp0WABeZZM+xkxsUrv+kJOrx1PW7z+MItbi9+ILfHtdzM179VpMoorgTnl
+B7gjyP8K4xMX4P+iPsZY8NNxd94T70O3sFnYy5V596N2Ed5FkuMiBqLW4SknBihE
+h/kgpi9Q6R1fSRw0r3Rz/rsZV/ZYKIlqDYNzV1h1W8oXfWe6GL+CcZQg2q+LglI4
++w9LduYWMYJoWcdSiU15pil3N0S90OmQ99iA2wvGquQ14TaL9zG3QrS9153eDNrG
+rejfqkSI7ge2ST/RfuDkQ6yupOc=
+-----END CERTIFICATE-----`;
+const FIXTURE_DOCS_KEY = `-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQC8SA6+WblgQNuj
+s8rWjvLzRP7uK3Jc4GiS+qQdIEqtpCKzrDqoc0GesNek5crjOy4gpOcxBvfXW+3Y
+w+hH1rcZilEfPPT9l5HsZc2wlp+JyJIJth36gYX0Zobx5wR1QGF4cwfimikcXnQ+
+DPwrJ7ZNQF5+NIy7+69T9v3CPJEnygZrOVsFVsSgbGDhDATmUW1/NLVKBk44FlOX
+q71kDy2DA5HloBrVKKNhmXC1quQrzG/LMXKvFYEgqVkD95Fl8Js/Q1nSWQ1AVrz5
+LjC7DoAUiQr7Sk9TdDWTg+7a6b/4wa1BDM4don9SGoO3mrLgrcZp3EnVYX7AyWos
+A4zXH8IrAgMBAAECggEAARSIwR7SqXK1z+KgL0ryqeKjc8pcBZxj/TPi7SfaRdTD
+PjSmwYCnx7lMA24uE8+rHBTWHrnjgiDM5Il7M65Prp3UiVFYNnxAIhMTcwfqMmgs
+LlIVKfLESfqsm4avx9xusro2OV6ZDcic8h4w9C5uJVNRN3glto5jGyA3pH2kd432
+pnbq8CVv0eVlNwkrUvF7vCXs5GpLo0xVUcYkMKCyNFXqv5Yq3yfGvpxim8ZFcpFQ
+WLzn//OC7JFRpFIJQAYWpB6ZEmVf1PHu2qOx7Pl9++bWOyVsdeJV0AeCRCPNG3GG
+aRkKrWGPiy1PVYf4nv4JouJy+cHLY4a77meEWXUaQQKBgQDfKGag4pnPwnsVE9Tp
+vhg7QqXX9Qe4FHYBlNpLBaxTUbTwxXj/uw8v2Z1WpPquGuG9cdH2d0Iuf1sHrPU6
+07k/wqJ114iwTvGltqqJwd++c3cBFhZKQCv5IWH65iz2VYayBw9HhFj5ldUkg/wE
+TIVdq4xvzT8/L06kK04x0APOxQKBgQDX/auk/Frv39aq08Mdzc0o9J5/JIa4dVkX
+YoEhgS/nG2/vFKK1b3IHsW2nktAPXgPyUFmJQFQWqU+JakrM/5pPFwTYaM7Yo/Af
+Ck+F1iy99O/n3USgx9jIc/TQynqTrw4lA+UrE62ooy3f/Z/wpWlXxmyK6abqPlUD
+3a4IqYZcLwKBgQCTnc4Frt/AJw30K2I0HKM60COUb2njwuUstqKP7fjIRMxEWNxp
+jfvF01XY8tlAQlgBUUFqoAkPaP92XFr7xwJLwxxkh2bL+eyvid3VsoGnIgoeldW4
+2Co+am694XTsnjaznSfmTw3sS8jqlsQms9ek1s3XRxYHXevPfTYEjW13YQKBgFyC
+tA/YXoK7VtCYHswXJ7ZQ/8npNSKwcFZJxJE7Ke9MmybFqeMYNrkAz7ykbyUF2Z7h
+t1fIC7whDIYI1rzzBX62l0axrVaw8Nn6qpDiaQt7a33eEdTjhABnWgZLkzDKG77S
+6kcHCKxgJ/f2Q5jo4DPOMxNUfD98LyGWw0HGilvVAoGBANle0xAiHC0tu07v81uk
+Mn352FZMWFrMMMQbng99G7iHolO2kjMhDKSfLfDsb7Uz0HypzB00ubIVSamgywId
+1WeJwyZpjYKu62Sk4BOC2PC1wBenjrMSGf0G5AGufcokrqOsn6JOil8MClUJDpin
+YF8Y0guQ+tW37n9wkBsZJn75
+-----END PRIVATE KEY-----`;
+
+const WEB_ORIGINS_TOOL = join(dirname(fileURLToPath(import.meta.url)), "web-origins.mjs");
+
+const runWebOriginsCli = (env) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [WEB_ORIGINS_TOOL], { env: { ...process.env, ...env } });
+  let stdout = "";
+  let stderr = "";
+  child.stdout.on("data", (d) => { stdout += d; });
+  child.stderr.on("data", (d) => { stderr += d; });
+  child.on("close", (status) => resolve({ status, stdout, stderr }));
+});
+
+test("CLI: probes a clean front-door map to exit 0 and exits 1 with ::error:: on probe, cert or map failure", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "web-origins-cli-"));
+  const mapPath = join(dir, "map.md");
+  const cleanMap = [
+    "| Origin | Probe URL | Served from | Named by | Expected marker | Deep probes | Tier |",
+    "|--------|-----------|-------------|----------|-----------------|--------------|------|",
+    "| `https://docs.hivecommons.dev` | `https://docs.hivecommons.dev/` | `hivecommons/docs` | nav | `<title>Docs</title>` | `https://docs.hivecommons.dev/deep` -> `<h1>Deep</h1>` | front-door |",
+  ].join("\n");
+  writeFileSync(mapPath, cleanMap);
+
+  let mode = "ok";
+  const httpServer = createServer((req, res) => {
+    if (mode === "transient" && req.url === "/") {
+      mode = "ok";
+      res.writeHead(503);
+      res.end("busy");
+      return;
+    }
+    if (mode === "bad-marker" && req.url === "/deep") {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<html>parked</html>");
+      return;
+    }
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end(req.url === "/deep" ? "<h1>Deep</h1>" : "<title>Docs</title>");
+  });
+  await new Promise((r) => httpServer.listen(0, "127.0.0.1", r));
+  const httpPort = httpServer.address().port;
+
+  const tlsServer = createTlsServer({ key: FIXTURE_DOCS_KEY, cert: FIXTURE_DOCS_CERT }, (s) => s.end());
+  await new Promise((r) => tlsServer.listen(0, "127.0.0.1", r));
+  const tlsPort = tlsServer.address().port;
+
+  try {
+    const baseEnv = {
+      WEB_ORIGINS_MAP: mapPath,
+      WEB_ORIGINS_PROBE_ORIGIN: `http://127.0.0.1:${httpPort}`,
+      WEB_ORIGINS_CERT_PORT: String(tlsPort),
+    };
+
+    const ok = await runWebOriginsCli(baseEnv);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /https:\/\/docs\.hivecommons\.dev\/ returned HTTP 200/);
+    assert.match(ok.stdout, /https:\/\/docs\.hivecommons\.dev\/deep returned HTTP 200/);
+    assert.match(ok.stdout, /docs\.hivecommons\.dev's TLS certificate expires .* \(\d+ days left; minimum 14\)/);
+    assert.equal(ok.stderr, "");
+
+    mode = "transient";
+    const retried = await runWebOriginsCli(baseEnv);
+    assert.equal(retried.status, 0, retried.stdout + retried.stderr);
+    assert.match(retried.stdout, /::warning::https:\/\/docs\.hivecommons\.dev\/ answered 200 only after a retry/);
+
+    mode = "bad-marker";
+    const badProbe = await runWebOriginsCli(baseEnv);
+    assert.equal(badProbe.status, 1, badProbe.stdout + badProbe.stderr);
+    assert.match(badProbe.stderr, /::error::front-door origin https:\/\/docs\.hivecommons\.dev \(served by hivecommons\/docs\): https:\/\/docs\.hivecommons\.dev\/deep answered 200 but its body lacks the expected marker "<h1>Deep<\/h1>"/);
+
+    mode = "ok";
+    const gone = createNetServer();
+    await new Promise((r) => gone.listen(0, "127.0.0.1", r));
+    const deadPort = gone.address().port;
+    await new Promise((r) => gone.close(r));
+    const certFail = await runWebOriginsCli({ ...baseEnv, WEB_ORIGINS_CERT_PORT: String(deadPort) });
+    assert.equal(certFail.status, 1, certFail.stdout + certFail.stderr);
+    assert.match(certFail.stderr, /::error::front-door origin https:\/\/docs\.hivecommons\.dev \(served by hivecommons\/docs\): could not read its TLS certificate/);
+
+    writeFileSync(mapPath, "| Origin | Probe URL | Served from | Tier |\n|---|---|---|---|\n| `https://hivecommons.dev` | `https://hivecommons.dev/` | this repo | apex |\n");
+    const noFrontDoor = await runWebOriginsCli(baseEnv);
+    assert.equal(noFrontDoor.status, 1, noFrontDoor.stdout + noFrontDoor.stderr);
+    assert.match(noFrontDoor.stderr, /::error::runbooks\/web-origins\.md lists no front-door origin to probe/);
+  } finally {
+    await new Promise((r) => httpServer.close(r));
+    await new Promise((r) => tlsServer.close(r));
+    rmSync(dir, { recursive: true, force: true });
   }
 });

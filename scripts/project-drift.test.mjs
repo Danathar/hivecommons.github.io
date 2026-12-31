@@ -12,9 +12,11 @@
 // Usage: node --test scripts/project-drift.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import {
   ALLOWLIST_PATH,
   ISSUE_TITLE,
@@ -417,4 +419,173 @@ test("runbooks/project-listing-drift.md step 1 names every surface a newly liste
   }
   const home = readFileSync(join(ROOT, "index.html"), "utf8");
   assert.ok(home.includes("The family also includes "), "index.html no longer has the family sentence step 1 sends people to — update the runbook");
+});
+
+const DRIFT_TOOL = join(HERE, "project-drift.mjs");
+
+test("CLI: fails on dead surfaces or non-404 API errors, reports only without DRIFT_EVENT=schedule, and creates/comments/closes tracking issue on schedule", () => {
+  const dir = mkdtempSync(join(tmpdir(), "project-drift-cli-"));
+  const bin = join(dir, "bin");
+  const ghLog = join(dir, "gh.log");
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  mkdirSync(join(dir, "projects"), { recursive: true });
+  mkdirSync(join(dir, "integrations"), { recursive: true });
+  mkdirSync(bin, { recursive: true });
+  copyFileSync(DRIFT_TOOL, join(dir, "scripts", "project-drift.mjs"));
+
+  const validProjectsHtml = '<section id="projects"><ul><li class="slide" data-slide><h3>Hive <span>Core</span></h3><a href="https://github.com/hivecommons/hive">repo</a></li></ul></section>';
+  const validLlms = "## Projects\n- [Hive](https://github.com/hivecommons/hive)\n";
+  const resetTree = ({ projectsHtml = validProjectsHtml, llms = validLlms, allowlist = "" } = {}) => {
+    writeFileSync(join(dir, "index.html"), "<html></html>");
+    writeFileSync(join(dir, "projects", "index.html"), projectsHtml);
+    writeFileSync(join(dir, "integrations", "index.html"), "<html></html>");
+    writeFileSync(join(dir, "llms.txt"), llms);
+    writeFileSync(join(dir, "scripts", "project-drift-allowlist.txt"), allowlist);
+    writeFileSync(ghLog, "");
+  };
+
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+printf '%s\\n' "$*" >> "${ghLog}"
+case "$1 $2" in
+  "api orgs/hivecommons/repos"*)
+    if [ -n "$FAKE_REPOS_FAIL" ]; then
+      echo "$FAKE_REPOS_FAIL" >&2
+      exit 1
+    fi
+    printf '%s\\n' "$FAKE_REPOS_JSON"
+    ;;
+  "api repos/hivecommons/"*/releases/latest)
+    if [ -n "$FAKE_RELEASE_FAIL" ]; then
+      echo "$FAKE_RELEASE_FAIL" >&2
+      exit 1
+    fi
+    if [ -n "$FAKE_RELEASE_OK" ]; then
+      echo '{"tag_name":"v1.0.0"}'
+      exit 0
+    fi
+    echo "gh: Not Found (HTTP 404)" >&2
+    exit 1
+    ;;
+  "issue list"*)
+    printf '%s' "$FAKE_ISSUE_NUMBER"
+    ;;
+  "issue create"*|"issue comment"*|"issue close"*)
+    exit 0
+    ;;
+  *)
+    echo "unexpected gh call: $*" >&2
+    exit 3
+    ;;
+esac
+`);
+  chmodSync(join(bin, "gh"), 0o755);
+
+  const run = (env = {}) => spawnSync(process.execPath, [join(dir, "scripts", "project-drift.mjs")], {
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, ...env },
+  });
+
+  try {
+    // 1. Zero cards -> exit 1 with ::error::
+    resetTree({ projectsHtml: "<html><body>no carousel</body></html>" });
+    const zeroCards = run();
+    assert.equal(zeroCards.status, 1, zeroCards.stdout + zeroCards.stderr);
+    assert.match(zeroCards.stderr, /::error::projects\/index\.html's #projects carousel parsed to zero cards/);
+
+    // 2. Cards present, but zero repository links -> exit 1 with ::error::
+    resetTree({
+      projectsHtml: '<section id="projects"><ul><li class="slide" data-slide><h3>Hive</h3></li></ul></section>',
+      llms: "## Projects\n- [Hive](https://hivecommons.dev/hive)\n",
+    });
+    const emptyRepos = run();
+    assert.equal(emptyRepos.status, 1, emptyRepos.stdout + emptyRepos.stderr);
+    assert.match(emptyRepos.stderr, /::error::the listing surfaces parsed empty/);
+
+    // 3. gh() non-quiet failure on orgs/hivecommons/repos -> stderr echoed, exits non-zero
+    resetTree();
+    const apiFail = run({ FAKE_REPOS_FAIL: "gh: Bad Gateway (HTTP 502)" });
+    assert.notEqual(apiFail.status, 0);
+    assert.match(apiFail.stderr, /gh: Bad Gateway \(HTTP 502\)/);
+
+    // 4. Non-404 release-probe error -> stderr echoed and rethrown
+    resetTree();
+    const relFail = run({
+      FAKE_REPOS_JSON: JSON.stringify([{ name: "unlisted-tool", fork: false, archived: false, homepage: "", has_pages: false, html_url: "https://github.com/hivecommons/unlisted-tool" }]),
+      FAKE_RELEASE_FAIL: "gh: API rate limit exceeded (HTTP 403)",
+    });
+    assert.notEqual(relFail.status, 0);
+    assert.match(relFail.stderr, /gh: API rate limit exceeded \(HTTP 403\)/);
+
+    // 5. DRIFT_EVENT unset -> report-only exit 0, 404 release probe stays quiet, no issue calls
+    resetTree();
+    const driftReposJson = JSON.stringify([
+      { name: "hive", fork: false, archived: false, homepage: "https://hivecommons.dev/hive", has_pages: false, html_url: "https://github.com/hivecommons/hive" },
+      { name: "quiet-repo", fork: false, archived: false, homepage: "", has_pages: false, html_url: "https://github.com/hivecommons/quiet-repo" },
+      { name: "unlisted-app", fork: false, archived: false, homepage: "", has_pages: true, description: "New app", html_url: "https://github.com/hivecommons/unlisted-app" },
+    ]);
+    const reportOnly = run({ FAKE_REPOS_JSON: driftReposJson, DRIFT_EVENT: "" });
+    assert.equal(reportOnly.status, 0, reportOnly.stdout + reportOnly.stderr);
+    assert.equal(reportOnly.stderr, "", "expected 404 release probe to be quiet");
+    assert.match(reportOnly.stdout, /::warning::unlisted-app ships \(serves GitHub Pages\)/);
+    assert.match(reportOnly.stdout, /DRIFT_EVENT is not 'schedule': reporting only/);
+    assert.doesNotMatch(readFileSync(ghLog, "utf8"), /^issue /m);
+
+    // 6a. DRIFT_EVENT=schedule + drift + no existing issue -> creates tracking issue
+    resetTree();
+    const createRes = run({
+      FAKE_REPOS_JSON: driftReposJson,
+      DRIFT_EVENT: "schedule",
+      RUN_URL: "https://github.com/hivecommons/hivecommons.github.io/actions/runs/123",
+      FAKE_ISSUE_NUMBER: "",
+    });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    assert.match(createRes.stdout, /Opened the tracking issue\./);
+    assert.match(readFileSync(ghLog, "utf8"), /^issue create --title /m);
+
+    // 6b. DRIFT_EVENT=schedule + drift + existing issue #42 -> comments on tracking issue
+    resetTree();
+    const commentRes = run({
+      FAKE_REPOS_JSON: driftReposJson,
+      DRIFT_EVENT: "schedule",
+      RUN_URL: "https://github.com/hivecommons/hivecommons.github.io/actions/runs/124",
+      FAKE_ISSUE_NUMBER: "42",
+    });
+    assert.equal(commentRes.status, 0, commentRes.stdout + commentRes.stderr);
+    assert.match(commentRes.stdout, /Commented on the tracking issue #42\./);
+    assert.match(readFileSync(ghLog, "utf8"), /^issue comment 42 --body /m);
+
+    // 6c. DRIFT_EVENT=schedule + no drift (recovery) + existing issue #42 -> closes with Recovered
+    resetTree();
+    const cleanReposJson = JSON.stringify([
+      { name: "hive", fork: false, archived: false, homepage: "https://hivecommons.dev/hive", has_pages: false, html_url: "https://github.com/hivecommons/hive" },
+      { name: "quiet-repo", fork: false, archived: false, homepage: "", has_pages: false, html_url: "https://github.com/hivecommons/quiet-repo" },
+    ]);
+    const closeRes = run({
+      FAKE_REPOS_JSON: cleanReposJson,
+      DRIFT_EVENT: "schedule",
+      RUN_URL: "https://github.com/hivecommons/hivecommons.github.io/actions/runs/125",
+      FAKE_ISSUE_NUMBER: "42",
+    });
+    assert.equal(closeRes.status, 0, closeRes.stdout + closeRes.stderr);
+    assert.match(closeRes.stdout, /No listing drift: all 1 shipping repositories/);
+    assert.match(closeRes.stdout, /Closed the tracking issue #42\./);
+    assert.match(readFileSync(ghLog, "utf8"), /^issue close 42 --comment Recovered:/m);
+
+    // 6d. DRIFT_EVENT=schedule + release-backed shipping repo + no existing issue -> no issue created when listed
+    resetTree();
+    const listedReleaseJson = JSON.stringify([
+      { name: "hive", fork: false, archived: false, homepage: "", has_pages: false, html_url: "https://github.com/hivecommons/hive" },
+    ]);
+    const cleanWithRelease = run({
+      FAKE_REPOS_JSON: listedReleaseJson,
+      FAKE_RELEASE_OK: "1",
+      DRIFT_EVENT: "schedule",
+      FAKE_ISSUE_NUMBER: "",
+    });
+    assert.equal(cleanWithRelease.status, 0, cleanWithRelease.stdout + cleanWithRelease.stderr);
+    assert.match(cleanWithRelease.stdout, /No listing drift: all 1 shipping repositories/);
+    assert.doesNotMatch(readFileSync(ghLog, "utf8"), /^issue (create|comment|close)/m);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
