@@ -255,7 +255,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // The row's probe URL first, then each deep probe: same status, latency
     // and marker rule, its own URL (#674).
     for (const entry of [{ probe: row.probe, marker: row.marker }, ...(row.deepProbes ?? [])]) {
-      const result = await probe(entry.probe);
+      const probeUrl = process.env.WEB_ORIGINS_PROBE_ORIGIN
+        ? `${process.env.WEB_ORIGINS_PROBE_ORIGIN}${new URL(entry.probe).pathname}${new URL(entry.probe).search}`
+        : entry.probe;
+      const result = await probe(probeUrl, process.env.WEB_ORIGINS_PROBE_ORIGIN ? { retryDelayMs: 1 } : undefined);
       const found = probeProblems({ origin: row.origin, probe: entry.probe, marker: entry.marker, owner, ...result });
       if (!found.length && result.retried) console.log(`::warning::${entry.probe} answered 200 only after a retry past a transient fault — not a clean first-try pass (#518)`);
       console.log(`${entry.probe} returned HTTP ${result.status || "000"} in ${result.seconds.toFixed(2)}s`);
@@ -263,7 +266,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }
     const host = new URL(row.origin).hostname;
     let cert = null;
-    try { cert = await fetchCertificate({ host }); } catch (err) {
+    try {
+      cert = await fetchCertificate({
+        host: process.env.WEB_ORIGINS_CERT_PORT ? "127.0.0.1" : host,
+        port: Number(process.env.WEB_ORIGINS_CERT_PORT || 443),
+      });
+    } catch (err) {
       problems.push(`${originLabel(row.origin, owner)}: could not read its TLS certificate (${err.message})`);
       continue;
     }
