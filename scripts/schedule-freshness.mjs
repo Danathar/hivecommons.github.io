@@ -8,9 +8,11 @@
 // asks the Actions API, for every committed workflow that declares a
 // `schedule:`, whether it is still `active`, whether its latest scheduled run
 // is younger than twice its cron cadence, and whether that run concluded in
-// failure — a workflow that fails every week stays active and fresh while its
-// alert issue goes unread, so a red latest run is a freshness problem too — and
-// fails naming each workflow that misses any of the three.
+// failure or `cancelled` — a workflow that fails every week stays active and
+// fresh while its alert issue goes unread, and a run-level cancel leaves the
+// interval unmeasured with no alert issue opened, so either conclusion is a
+// freshness problem too — and fails naming each workflow that misses any of
+// the three.
 // links.yml runs it on pushes to main, the moment activity resumes after a
 // quiet period. Zero dependencies; needs `gh` with a token that can read
 // Actions. See runbooks/availability-failure.md for recovery.
@@ -55,9 +57,9 @@ export function cronIntervalHours(cron) {
 // same verdict by another name; `cancelled` means the scheduled interval went
 // unmeasured (and a run-level cancel cancels the workflow's own alert job before
 // it can open a tracking issue; a job that hits `timeout-minutes` also ends the
-// run `cancelled`, and that one its alert job has already reported, but the
-// run conclusion cannot tell the two apart). `action_required` waits on a human, and null
-// means the run is still in progress — neither is a failure here.
+// run `cancelled` — its alert job has already reported it, though the run
+// conclusion cannot tell the two apart). `action_required` waits on a human,
+// and null means the run is still in progress — neither is a failure here.
 const RED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure", "cancelled"]);
 
 // Problems for the scheduled workflows. `scheduled` is [{ path, crons }] from

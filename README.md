@@ -1340,11 +1340,12 @@ scheduled workflows after 60 days without repository activity, and a workflow ca
 disabled by hand, and then nothing runs and nothing alerts. So on pushes to `main`
 in this repository, the `schedule-freshness` job runs `node scripts/schedule-freshness.mjs`, which asks
 the Actions API about every committed workflow with a `schedule:` trigger (this one, the
-Scorecard workflow and the News refresh workflow) and fails if one is not `active` or its
-latest scheduled run is older than twice its shortest cron cadence (12 hours here, 14 days
-for the weekly workflows) or concluded in failure or `cancelled` — a workflow younger than that allowance whose cron has not
-fired yet is tolerated, so a newly landed schedule is not reported before its first run. The
-first push after a quiet period is when this goes red; the
+Scorecard workflow and the News refresh workflow) and fails if one is not `active`,
+if its latest scheduled run is older than twice its shortest cron cadence (12 hours
+here, 14 days for the weekly workflows), or if that run concluded in failure or
+`cancelled`. A workflow younger than twice its shortest cron cadence whose cron has not
+fired yet is tolerated, so a newly landed schedule is not reported before its first run.
+The first push after a quiet period is when this goes red; the
 [availability runbook](runbooks/availability-failure.md#the-schedule-freshness-job-is-red)
 has the recovery steps.
 

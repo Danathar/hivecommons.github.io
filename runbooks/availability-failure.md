@@ -201,7 +201,8 @@ workflow that fires on cadence but fails every week stays active and fresh, and 
 run cancelled at the run level leaves the interval unmeasured with no tracking issue
 opened, so either conclusion is a freshness problem too. A `cancelled` run can also
 be a job that hit its timeout, which its alert job has already reported; the gate
-reports it either way, since it cannot tell the two apart from the run's conclusion. Each `::error::` line names the workflow and either its state
+reports it either way, since it cannot tell the two apart from the run's conclusion.
+Each `::error::` line names the workflow and either its state
 or the time, URL and conclusion of its last scheduled run. A workflow younger than
 twice its shortest cron cadence whose cron has not fired yet is tolerated (the
 cold-start allowance), so a newly landed schedule — the weekly `news.yml` is the
@@ -231,11 +232,10 @@ below will find no scheduled run for it until then.
    timed-out job is the one to fix; if the run itself was cancelled (by hand,
    `gh run cancel` or a concurrency group), the alert job was cancelled with it and
    no tracking issue was opened, so read the run's timeline for why and re-run the
-   workflow. Either way, `schedule-freshness`
-   stays red until a scheduled run goes green (a `gh run rerun` of a scheduled run
-   keeps its `schedule` event; a manual dispatch does not), the same recovery any
-   open tracking issue waits on. The last tracking issue in the list does not close
-   itself: close it by hand.
+   workflow. Either way, `schedule-freshness` stays red until a scheduled run goes
+   green (a `gh run rerun` of a scheduled run keeps its `schedule` event; a manual
+   dispatch does not), the same recovery any open tracking issue waits on. The last
+   tracking issue in the list does not close itself: close it by hand.
    For `news.yml`, also follow
    [the News refresh runbook](news-refresh-failure.md).
 5. Every outage or link-rot week the schedule missed went unchecked: run the probe and
