@@ -524,6 +524,10 @@ test("CLI: probes a clean front-door map to exit 0 and exits 1 with ::error:: on
     assert.equal(certFail.status, 1, certFail.stdout + certFail.stderr);
     assert.match(certFail.stderr, /::error::front-door origin https:\/\/docs\.hivecommons\.dev \(served by hivecommons\/docs\): could not read its TLS certificate/);
 
+    const badCertPort = await runWebOriginsCli({ ...baseEnv, WEB_ORIGINS_CERT_PORT: "abc" });
+    assert.equal(badCertPort.status, 2, badCertPort.stdout + badCertPort.stderr);
+    assert.match(badCertPort.stderr, /::error::WEB_ORIGINS_CERT_PORT must be a whole TCP port 1-65535 \(got "abc"\)/);
+
     writeFileSync(mapPath, "| Origin | Probe URL | Served from | Tier |\n|---|---|---|---|\n| `https://hivecommons.dev` | `https://hivecommons.dev/` | this repo | apex |\n");
     const noFrontDoor = await runWebOriginsCli(baseEnv);
     assert.equal(noFrontDoor.status, 1, noFrontDoor.stdout + noFrontDoor.stderr);
