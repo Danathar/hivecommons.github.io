@@ -54,7 +54,9 @@ export function cronIntervalHours(cron) {
 // `failure` is the plain red run; `timed_out` and `startup_failure` are the
 // same verdict by another name; `cancelled` means the scheduled interval went
 // unmeasured (and a run-level cancel cancels the workflow's own alert job before
-// it can open a tracking issue). `action_required` waits on a human, and null
+// it can open a tracking issue; a job that hits `timeout-minutes` also ends the
+// run `cancelled`, and that one its alert job has already reported, but the
+// run conclusion cannot tell the two apart). `action_required` waits on a human, and null
 // means the run is still in progress — neither is a failure here.
 const RED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure", "cancelled"]);
 

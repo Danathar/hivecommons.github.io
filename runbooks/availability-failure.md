@@ -199,7 +199,9 @@ which fails when a workflow with a `schedule:` trigger (`links.yml`, `scorecard.
 shortest cron cadence, or when that run concluded in failure or was cancelled — a
 workflow that fires on cadence but fails every week stays active and fresh, and a
 run cancelled at the run level leaves the interval unmeasured with no tracking issue
-opened, so either conclusion is a freshness problem too. Each `::error::` line names the workflow and either its state
+opened, so either conclusion is a freshness problem too. A `cancelled` run can also
+be a job that hit its timeout, which its alert job has already reported; the gate
+reports it either way, since it cannot tell the two apart from the run's conclusion. Each `::error::` line names the workflow and either its state
 or the time, URL and conclusion of its last scheduled run. A workflow younger than
 twice its shortest cron cadence whose cron has not fired yet is tolerated (the
 cold-start allowance), so a newly landed schedule — the weekly `news.yml` is the
@@ -223,9 +225,13 @@ below will find no scheduled run for it until then.
    `link check: weekly scheduled run failing`, `scorecard: weekly scheduled run
    failing`, `news refresh: weekly scheduled run failing` or `scheduled jobs:
    listing drift or story solicitation failing`), read that failed run's log, and
-   fix forward. For a `cancelled` run, no tracking issue was opened because the
-   alert job was cancelled with the run: read the run's timeline for why it was
-   cancelled and dispatch or re-run the workflow. Either way, `schedule-freshness`
+   fix forward. A `cancelled` conclusion has two causes, so check the run's jobs
+   (`gh run view <run-id>`): if a job hit its `timeout-minutes`, the run still
+   evaluated its alert job, the tracking issue above is open or commented, and the
+   timed-out job is the one to fix; if the run itself was cancelled (by hand,
+   `gh run cancel` or a concurrency group), the alert job was cancelled with it and
+   no tracking issue was opened, so read the run's timeline for why and re-run the
+   workflow. Either way, `schedule-freshness`
    stays red until a scheduled run goes green (a `gh run rerun` of a scheduled run
    keeps its `schedule` event; a manual dispatch does not), the same recovery any
    open tracking issue waits on. The last tracking issue in the list does not close

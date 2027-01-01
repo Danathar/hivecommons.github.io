@@ -1329,8 +1329,11 @@ issue, `fossa: license scan on main failing`. See
 
 A job that hits its `timeout-minutes` ends as `cancelled` rather than `failure`, so the
 scheduled alert jobs in the Link check, News refresh and Scorecard workflows, and the
-push-to-main ones, fire on either result. This also means that cancelling a scheduled
-or push run by hand opens, or comments on, the tracking issue.
+push-to-main ones, fire on either result. Cancelling a scheduled or push run by hand
+does not: a run-level cancel (Actions UI, `gh run cancel` or a concurrency group)
+cancels the alert jobs with the run before their `if: always()` condition is
+evaluated, so no tracking issue opens (#704). When that run was the latest cron run,
+the `schedule-freshness` job below reports it instead, on the next push to `main`.
 
 The scheduled alerts need a scheduled run to happen. GitHub disables a public repository's
 scheduled workflows after 60 days without repository activity, and a workflow can be
@@ -1339,7 +1342,7 @@ in this repository, the `schedule-freshness` job runs `node scripts/schedule-fre
 the Actions API about every committed workflow with a `schedule:` trigger (this one, the
 Scorecard workflow and the News refresh workflow) and fails if one is not `active` or its
 latest scheduled run is older than twice its shortest cron cadence (12 hours here, 14 days
-for the weekly workflows) — a workflow younger than that allowance whose cron has not
+for the weekly workflows) or concluded in failure or `cancelled` — a workflow younger than that allowance whose cron has not
 fired yet is tolerated, so a newly landed schedule is not reported before its first run. The
 first push after a quiet period is when this goes red; the
 [availability runbook](runbooks/availability-failure.md#the-schedule-freshness-job-is-red)
