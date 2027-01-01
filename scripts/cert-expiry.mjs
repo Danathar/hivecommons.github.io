@@ -105,6 +105,29 @@ export function hostCertificateProblems({ cert, host = DEFAULT_HOST, minDays = D
   return certificateProblems({ validTo, host, minDays, now });
 }
 
+// Validate numeric overrides up front so a typo such as `14d` or `abc`
+// fails with exit 2 rather than parsing to `NaN` and silently disabling the
+// threshold or failing indirectly through a socket error.
+export function parseMinDays(raw) {
+  if (raw === undefined || raw === "") return DEFAULT_MIN_DAYS;
+  const trimmed = String(raw).trim();
+  const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`CERT_MIN_DAYS must be a whole number of days (got "${raw}")`);
+  }
+  return parsed;
+}
+
+export function parsePort(raw, name = "CERT_PORT") {
+  if (raw === undefined || raw === "") return 443;
+  const trimmed = String(raw).trim();
+  const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    throw new Error(`${name} must be a whole TCP port 1-65535 (got "${raw}")`);
+  }
+  return parsed;
+}
+
 // The origins one run reads: the apex, the only origin the site serves and
 // the one every availability probe speaks TLS to (the www hostname is
 // retired, #566). The read requires the served certificate to cover the
@@ -114,7 +137,7 @@ export function hostCertificateProblems({ cert, host = DEFAULT_HOST, minDays = D
 // self-test's local fixture server and ad-hoc runs against another site —
 // and CERT_PORT applies to every host in the run.
 export function checkedHosts(env = process.env) {
-  const port = Number(env.CERT_PORT || 443);
+  const port = parsePort(env.CERT_PORT);
   if (env.CERT_HOST) return [{ host: env.CERT_HOST, port, requireCovered: false }];
   return [{ host: DEFAULT_HOST, port, requireCovered: true }];
 }
@@ -169,11 +192,19 @@ export function runbookCertProblems(markdown) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const minDays = Number(process.env.CERT_MIN_DAYS || DEFAULT_MIN_DAYS);
+  let minDays;
+  let hosts;
+  try {
+    minDays = parseMinDays(process.env.CERT_MIN_DAYS);
+    hosts = checkedHosts();
+  } catch (err) {
+    console.error(`::error::${err.message}`);
+    process.exit(2);
+  }
   const problems = [];
   // Read every origin before failing, so the log shows each certificate's
   // state the way the availability probe shows every page's.
-  for (const { host, port, requireCovered } of checkedHosts()) {
+  for (const { host, port, requireCovered } of hosts) {
     let cert = null;
     let fetchError = null;
     try {

@@ -37,7 +37,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { certificateCoversHost, daysRemaining, fetchCertificate, hostCertificateProblems, DEFAULT_MIN_DAYS } from "./cert-expiry.mjs";
+import { certificateCoversHost, daysRemaining, fetchCertificate, hostCertificateProblems, parsePort, DEFAULT_MIN_DAYS } from "./cert-expiry.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const MAP_PATH = join(HERE, "..", "runbooks", "web-origins.md");
@@ -244,6 +244,13 @@ export async function probe(url, { retryDelayMs = 5000 } = {}) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  let certPort;
+  try {
+    certPort = parsePort(process.env.WEB_ORIGINS_CERT_PORT, "WEB_ORIGINS_CERT_PORT");
+  } catch (err) {
+    console.error(`::error::${err.message}`);
+    process.exit(2);
+  }
   const rows = parseMap(readFileSync(process.env.WEB_ORIGINS_MAP || MAP_PATH, "utf8"));
   const problems = mapProblems(rows);
   const frontDoor = rows.filter((r) => r.tier === "front-door");
@@ -269,7 +276,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     try {
       cert = await fetchCertificate({
         host: process.env.WEB_ORIGINS_CERT_PORT ? "127.0.0.1" : host,
-        port: Number(process.env.WEB_ORIGINS_CERT_PORT || 443),
+        port: certPort,
       });
     } catch (err) {
       problems.push(`${originLabel(row.origin, owner)}: could not read its TLS certificate (${err.message})`);

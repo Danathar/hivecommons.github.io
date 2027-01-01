@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
-import { DEFAULT_HOST, DEFAULT_MIN_DAYS, daysRemaining, certificateProblems, certificateCoversHost, hostCertificateProblems, checkedHosts, fetchCertificate, wiringProblems, runbookCertProblems } from "./cert-expiry.mjs";
+import { DEFAULT_HOST, DEFAULT_MIN_DAYS, daysRemaining, certificateProblems, certificateCoversHost, hostCertificateProblems, parseMinDays, parsePort, checkedHosts, fetchCertificate, wiringProblems, runbookCertProblems } from "./cert-expiry.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -174,6 +174,24 @@ test("fixture: hostCertificateProblems applies the attribution rule and the shar
   assert.deepEqual(hostCertificateProblems({ cert: githubio, host: DEFAULT_HOST, now: NOW }), []);
 });
 
+test("fixture: parseMinDays and parsePort accept valid overrides and reject non-numeric or out-of-range values", () => {
+  assert.equal(parseMinDays(undefined), DEFAULT_MIN_DAYS);
+  assert.equal(parseMinDays(""), DEFAULT_MIN_DAYS);
+  assert.equal(parseMinDays("0"), 0);
+  assert.equal(parseMinDays("14"), 14);
+  for (const bad of ["14d", "30 days", "abc", "-1", "1.5", "   ", "Infinity"]) {
+    assert.throws(() => parseMinDays(bad), new RegExp(`CERT_MIN_DAYS must be a whole number of days \\(got "${bad}"\\)`));
+  }
+
+  assert.equal(parsePort(undefined), 443);
+  assert.equal(parsePort(""), 443);
+  assert.equal(parsePort("8443"), 8443);
+  for (const bad of ["abc", "0", "-1", "65536", "443.5", "   "]) {
+    assert.throws(() => parsePort(bad), new RegExp(`CERT_PORT must be a whole TCP port 1-65535 \\(got "${bad}"\\)`));
+    assert.throws(() => checkedHosts({ CERT_PORT: bad }), /CERT_PORT must be a whole TCP port 1-65535/);
+  }
+});
+
 test("fixture: checkedHosts reads only the apex, or one override host", () => {
   assert.deepEqual(checkedHosts({}), [
     { host: DEFAULT_HOST, port: 443, requireCovered: true },
@@ -305,4 +323,16 @@ test("CLI: passes on a certificate with time left, fails below the threshold and
   const unreachable = await runCli({ CERT_HOST: "127.0.0.1", CERT_PORT: String(port), CERT_MIN_DAYS: "14" });
   assert.equal(unreachable.status, 1, unreachable.stdout + unreachable.stderr);
   assert.match(unreachable.stderr, /::error::could not read a TLS certificate from 127\.0\.0\.1:\d+ \(.*ECONNREFUSED/);
+
+  for (const badMinDays of ["14d", "abc", "-1", "1.5"]) {
+    const bad = await runCli({ CERT_HOST: "127.0.0.1", CERT_PORT: String(port), CERT_MIN_DAYS: badMinDays });
+    assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+    assert.match(bad.stderr, new RegExp(`::error::CERT_MIN_DAYS must be a whole number of days \\(got "${badMinDays}"\\)`));
+  }
+
+  for (const badPort of ["abc", "0", "70000"]) {
+    const bad = await runCli({ CERT_HOST: "127.0.0.1", CERT_PORT: badPort });
+    assert.equal(bad.status, 2, bad.stdout + bad.stderr);
+    assert.match(bad.stderr, new RegExp(`::error::CERT_PORT must be a whole TCP port 1-65535 \\(got "${badPort}"\\)`));
+  }
 });
